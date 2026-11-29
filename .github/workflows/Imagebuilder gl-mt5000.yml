@@ -55,16 +55,21 @@ jobs:
           set -o pipefail
           make download -j8 V=s 2>&1 | grep --line-buffered -E "^(make\[|\*\*\*|Checking|Downloading)"
 
-          PATCH_795="target/linux/generic/pending-6.18/795-11-net-dsa-rtl8366ub-8021q-ppe-offload.patch"
-          if [ -f "$PATCH_795" ]; then
-            echo "===> Baue Host-Tools und prüfe Kernel-6.18-Patch 795-11..."
+          PATCH_ORIG="target/linux/generic/pending-6.18/795-11-net-dsa-rtl8366ub-8021q-ppe-offload.patch"
+          PATCH_995="target/linux/generic/pending-6.18/995-11-net-dsa-rtl8366ub-8021q-ppe-offload.patch"
+          if [ -f "$PATCH_ORIG" ]; then
+            mv "$PATCH_ORIG" "$PATCH_995"
+          fi
+
+          if [ -f "$PATCH_995" ]; then
+            echo "===> Baue Host-Tools und prüfe Kernel-6.18-Patch 995-11..."
             make tools/install -j"$NPROC"
             if ! make toolchain/kernel-headers/prepare -j1 V=s; then
-              echo "===> Passe 795-11 automatisch an aktuelle include/net/dsa.h an..."
+              echo "===> Passe 995-11 automatisch an aktuelle include/net/dsa.h an..."
               python3 - << 'PYEOF'
           import glob, re, sys
 
-          patch_file = "target/linux/generic/pending-6.18/795-11-net-dsa-rtl8366ub-8021q-ppe-offload.patch"
+          patch_file = "target/linux/generic/pending-6.18/995-11-net-dsa-rtl8366ub-8021q-ppe-offload.patch"
           dsa_files = glob.glob("build_dir/toolchain-*/linux-6.18.*/include/net/dsa.h")
           if not dsa_files:
               sys.exit("FEHLER: include/net/dsa.h nicht gefunden!")
@@ -106,7 +111,7 @@ jobs:
           )
           with open(patch_file, "w") as f:
               f.write(updated)
-          print("===> 795-11 Patch erfolgreich angepasst!")
+          print("===> 995-11 Patch erfolgreich angepasst!")
           PYEOF
               make toolchain/kernel-headers/clean
             fi
