@@ -50,11 +50,68 @@ jobs:
           export TERM=dumb
           export DEBIAN_FRONTEND=noninteractive
           NPROC=$(nproc)
-          
+
           echo "===> Downloading packages..."
           set -o pipefail
           make download -j8 V=s 2>&1 | grep --line-buffered -E "^(make\[|\*\*\*|Checking|Downloading)"
-          
+
+          PATCH_795="target/linux/generic/pending-6.18/795-11-net-dsa-rtl8366ub-8021q-ppe-offload.patch"
+          if [ -f "$PATCH_795" ]; then
+            echo "===> Baue Host-Tools und prüfe Kernel-6.18-Patch 795-11..."
+            make tools/install -j"$NPROC"
+            if ! make toolchain/kernel-headers/prepare -j1 V=s; then
+              echo "===> Passe 795-11 automatisch an aktuelle include/net/dsa.h an..."
+              python3 - << 'PYEOF'
+          import glob, re, sys
+
+          patch_file = "target/linux/generic/pending-6.18/795-11-net-dsa-rtl8366ub-8021q-ppe-offload.patch"
+          dsa_files = glob.glob("build_dir/toolchain-*/linux-6.18.*/include/net/dsa.h")
+          if not dsa_files:
+              sys.exit("FEHLER: include/net/dsa.h nicht gefunden!")
+
+          with open(dsa_files[0], "r") as f:
+              lines = f.readlines()
+
+          enum_idx = next(i for i, l in enumerate(lines) if l.startswith("enum dsa_tag_protocol {"))
+          close_idx = next(i for i in range(enum_idx + 1, len(lines)) if lines[i].strip() == "};")
+
+          hunk1 = (
+              f"@@ -{enum_idx - 2},6 +{enum_idx - 2},7 @@\n"
+              + "".join(" " + l for l in lines[enum_idx - 3:enum_idx])
+              + "+#define DSA_TAG_PROTO_RTL8366UB_8021Q_VALUE\t200\n"
+              + "".join(" " + l for l in lines[enum_idx:enum_idx + 3])
+          )
+          hunk2 = (
+              f"@@ -{close_idx - 2},6 +{close_idx - 1},7 @@\n"
+              + "".join(" " + l for l in lines[close_idx - 3:close_idx])
+              + "+\tDSA_TAG_PROTO_RTL8366UB_8021Q\t= DSA_TAG_PROTO_RTL8366UB_8021Q_VALUE,\n"
+              + "".join(" " + l for l in lines[close_idx:close_idx + 3])
+          )
+
+          new_dsa_section = (
+              "diff --git a/include/net/dsa.h b/include/net/dsa.h\n"
+              "--- a/include/net/dsa.h\n"
+              "+++ b/include/net/dsa.h\n"
+              + hunk1 + hunk2
+          )
+
+          with open(patch_file, "r") as f:
+              patch_content = f.read()
+
+          updated = re.sub(
+              r"diff --git a/include/net/dsa\.h b/include/net/dsa\.h.*?(?=diff --git a/net/dsa/Kconfig)",
+              new_dsa_section,
+              patch_content,
+              flags=re.S,
+          )
+          with open(patch_file, "w") as f:
+              f.write(updated)
+          print("===> 795-11 Patch erfolgreich angepasst!")
+          PYEOF
+              make toolchain/kernel-headers/clean
+            fi
+          fi
+
           echo "===> Starting build process..."
           make world -j"$NPROC" || make world -j1 V=s
 
@@ -77,3 +134,4 @@ jobs:
           files: ${{ env.BUILD_DIR }}/bin/targets/mediatek/filogic/*-gl-mt5000-*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          
