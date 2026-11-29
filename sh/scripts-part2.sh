@@ -81,6 +81,7 @@ clone_custom_repos
 
 # Kollidierende Standard-Pakete entfernen
 rm -rf package/feeds/packages/net/weechat feeds/packages/net/weechat package/custom/luci-app-wechatpush 2>/dev/null || true
+rm -rf feeds/packages/utils/sane-backends package/feeds/packages/sane-backends tmp/ 2>/dev/null || true
 
 # 2. MT5000 SPEZIFISCHE KONFIGURATIONEN & BRANDING
 if [[ "${WORKFLOW_NAME,,}" == *"mt5000"* || "${WORKFLOW_NAME,,}" == *"brume 3"* || "${WORKFLOW_NAME,,}" == *"immortalwrt"* || "${WORKFLOW_NAME,,}" == *"openwrt"* ]]; then
